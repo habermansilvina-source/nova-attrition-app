@@ -1,0 +1,249 @@
+{
+  "version_modelo": "1.0.0",
+  "fecha_entrenamiento": "2026-11-29",
+  "organizacion": "Nova BioPharma",
+  "algoritmo": "Regresión Logística regularizada (L2, C=0.1, balanceada) · MLflow",
+  "umbral_decision": 0.5,
+  "umbral_riesgo_alto": 0.7,
+  "metricas_prueba": {
+    "roc_auc": 0.7915,
+    "pr_auc": 0.6735,
+    "recall": 0.6596,
+    "precision": 0.3298
+  },
+  "python": "3.13.18",
+  "columnas": [
+    "Age",
+    "DistanceFromHome",
+    "MonthlyIncome",
+    "NumCompaniesWorked",
+    "PercentSalaryHike",
+    "TotalWorkingYears",
+    "TrainingTimesLastYear",
+    "YearsAtCompany",
+    "YearsInCurrentRole",
+    "YearsSinceLastPromotion",
+    "YearsWithCurrManager",
+    "Education",
+    "EnvironmentSatisfaction",
+    "JobInvolvement",
+    "JobLevel",
+    "JobSatisfaction",
+    "PerformanceRating",
+    "RelationshipSatisfaction",
+    "StockOptionLevel",
+    "WorkLifeBalance",
+    "BusinessTravel",
+    "Department",
+    "EducationField",
+    "Gender",
+    "JobRole",
+    "MaritalStatus",
+    "OverTime"
+  ],
+  "numericas": {
+    "Age": {
+      "min": 18,
+      "max": 60,
+      "default": 36
+    },
+    "DistanceFromHome": {
+      "min": 1,
+      "max": 29,
+      "default": 7
+    },
+    "MonthlyIncome": {
+      "min": 1009,
+      "max": 19973,
+      "default": 4878
+    },
+    "NumCompaniesWorked": {
+      "min": 0,
+      "max": 9,
+      "default": 2
+    },
+    "PercentSalaryHike": {
+      "min": 11,
+      "max": 25,
+      "default": 14
+    },
+    "TotalWorkingYears": {
+      "min": 0,
+      "max": 40,
+      "default": 10
+    },
+    "TrainingTimesLastYear": {
+      "min": 0,
+      "max": 6,
+      "default": 3
+    },
+    "YearsAtCompany": {
+      "min": 0,
+      "max": 40,
+      "default": 5
+    },
+    "YearsInCurrentRole": {
+      "min": 0,
+      "max": 17,
+      "default": 3
+    },
+    "YearsSinceLastPromotion": {
+      "min": 0,
+      "max": 15,
+      "default": 1
+    },
+    "YearsWithCurrManager": {
+      "min": 0,
+      "max": 17,
+      "default": 3
+    }
+  },
+  "ordinales": {
+    "Education": {
+      "opciones": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "default": 3
+    },
+    "EnvironmentSatisfaction": {
+      "opciones": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "default": 4
+    },
+    "JobInvolvement": {
+      "opciones": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "default": 3
+    },
+    "JobLevel": {
+      "opciones": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "default": 1
+    },
+    "JobSatisfaction": {
+      "opciones": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "default": 4
+    },
+    "PerformanceRating": {
+      "opciones": [
+        3,
+        4
+      ],
+      "default": 3
+    },
+    "RelationshipSatisfaction": {
+      "opciones": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "default": 3
+    },
+    "StockOptionLevel": {
+      "opciones": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "default": 0
+    },
+    "WorkLifeBalance": {
+      "opciones": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "default": 3
+    }
+  },
+  "categoricas": {
+    "BusinessTravel": {
+      "opciones": [
+        "Non-Travel",
+        "Travel_Frequently",
+        "Travel_Rarely"
+      ],
+      "default": "Travel_Rarely"
+    },
+    "Department": {
+      "opciones": [
+        "Human Resources",
+        "Research & Development",
+        "Sales"
+      ],
+      "default": "Research & Development"
+    },
+    "EducationField": {
+      "opciones": [
+        "Human Resources",
+        "Life Sciences",
+        "Marketing",
+        "Medical",
+        "Other",
+        "Technical Degree"
+      ],
+      "default": "Life Sciences"
+    },
+    "Gender": {
+      "opciones": [
+        "Female",
+        "Male"
+      ],
+      "default": "Male"
+    },
+    "JobRole": {
+      "opciones": [
+        "Healthcare Representative",
+        "Human Resources",
+        "Laboratory Technician",
+        "Manager",
+        "Manufacturing Director",
+        "Research Director",
+        "Research Scientist",
+        "Sales Executive",
+        "Sales Representative"
+      ],
+      "default": "Sales Executive"
+    },
+    "MaritalStatus": {
+      "opciones": [
+        "Divorced",
+        "Married",
+        "Single"
+      ],
+      "default": "Married"
+    },
+    "OverTime": {
+      "opciones": [
+        "No",
+        "Yes"
+      ],
+      "default": "No"
+    }
+  }
+}
