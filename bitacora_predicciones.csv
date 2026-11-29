@@ -1,1 +1,5 @@
 fecha_hora_utc,version_modelo,modo,cantidad_casos,resumen_entrada,prediccion,tiempo_ejecucion_ms
+2026-11-29 21:23:36 UTC,1.0.0,individual,1,Dept=Research & Development | Rol=Sales Executive | Edad=39 | Ingreso=$4878 | OverTime=No | Antig=5a,"No (prob=0.051, riesgo=Bajo)",20.3
+2026-11-29 21:25:46 UTC,1.0.0,individual,1,Dept=Research & Development | Rol=Sales Executive | Edad=42 | Ingreso=$4878 | OverTime=No | Antig=5a,"No (prob=0.138, riesgo=Bajo)",17.79
+2026-11-29 21:39:52 UTC,1.0.0,lote,147,Archivo=lote_produccion_input.csv | N=147 | OverTime=Yes: 25.2% | Edad med=36 | Ingreso med=$4907,45/147 alertas (30.6%) | Riesgo Alto=18 | Prob media=0.353,27.74
+2026-11-29 21:40:10 UTC,1.0.0,lote,147,Archivo=lote_produccion_input.csv | N=147 | OverTime=Yes: 25.2% | Edad med=36 | Ingreso med=$4907,45/147 alertas (30.6%) | Riesgo Alto=18 | Prob media=0.353,21.16
