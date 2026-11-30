@@ -69,6 +69,21 @@ ESCALAS_ORDINALES = {
     "JobInvolvement": {1: "1 - Bajo", 2: "2 - Medio", 3: "3 - Alto", 4: "4 - Muy alto"},
 }
 
+# Dominio válido del dataset IBM HR (se combina con app_config.json para coherencia entre pestañas)
+RANGOS_DOMINIO = {
+    "Age": (18, 60),
+    "DistanceFromHome": (1, 29),
+    "MonthlyIncome": (1000, 20000),
+    "NumCompaniesWorked": (0, 9),
+    "PercentSalaryHike": (11, 25),
+    "TotalWorkingYears": (0, 40),
+    "TrainingTimesLastYear": (0, 6),
+    "YearsAtCompany": (0, 40),
+    "YearsInCurrentRole": (0, 18),
+    "YearsSinceLastPromotion": (0, 15),
+    "YearsWithCurrManager": (0, 17),
+}
+
 SECCIONES_FORMULARIO = [
     (
         "1. Perfil personal y formación",
@@ -137,12 +152,122 @@ def clasificar_riesgo(prob, umbral_medio, umbral_alto):
     return "Bajo"
 
 
+def obtener_rango_numerico(col: str, cfg: dict):
+    info = cfg["numericas"][col]
+    min_dom, max_dom = RANGOS_DOMINIO.get(col, (info["min"], info["max"]))
+    return min(info["min"], min_dom), max(info["max"], max_dom)
+
+
+def validar_dominio_lote(df_in: pd.DataFrame, cfg: dict) -> list:
+    """Valida que todos los registros del lote respeten el dominio esperado por el modelo."""
+    errores = []
+    if df_in.empty:
+        errores.append({
+            "Fila": "-",
+            "Columna": "-",
+            "Valor recibido": "(archivo vacío)",
+            "Regla de dominio": "El CSV debe contener al menos un empleado",
+        })
+        return errores
+
+    # 1. Variables numéricas continuas
+    for col in cfg["numericas"].keys():
+        min_val, max_val = obtener_rango_numerico(col, cfg)
+        serie_raw = df_in[col]
+        serie_num = pd.to_numeric(serie_raw, errors="coerce")
+
+        for fila_num, idx in enumerate(df_in.index, start=2):
+            val_raw = serie_raw.loc[idx]
+            val_num = serie_num.loc[idx]
+
+            if pd.isna(val_raw) or (isinstance(val_raw, str) and val_raw.strip() == ""):
+                errores.append({
+                    "Fila": fila_num,
+                    "Columna": col,
+                    "Valor recibido": "Vacío / NaN",
+                    "Regla de dominio": f"Entero obligatorio entre {min_val} y {max_val}",
+                })
+            elif pd.isna(val_num) or not np.isfinite(val_num) or float(val_num) != int(val_num):
+                errores.append({
+                    "Fila": fila_num,
+                    "Columna": col,
+                    "Valor recibido": str(val_raw),
+                    "Regla de dominio": f"Debe ser entero entre {min_val} y {max_val}",
+                })
+            elif int(val_num) < min_val or int(val_num) > max_val:
+                errores.append({
+                    "Fila": fila_num,
+                    "Columna": col,
+                    "Valor recibido": str(int(val_num)),
+                    "Regla de dominio": f"Entero entre {min_val} y {max_val}",
+                })
+
+    # 2. Variables ordinales
+    for col, info in cfg["ordinales"].items():
+        permitidos = set(info["opciones"])
+        permitidos_str = ", ".join(str(x) for x in info["opciones"])
+        serie_raw = df_in[col]
+        serie_num = pd.to_numeric(serie_raw, errors="coerce")
+
+        for fila_num, idx in enumerate(df_in.index, start=2):
+            val_raw = serie_raw.loc[idx]
+            val_num = serie_num.loc[idx]
+
+            if pd.isna(val_raw) or (isinstance(val_raw, str) and val_raw.strip() == ""):
+                errores.append({
+                    "Fila": fila_num,
+                    "Columna": col,
+                    "Valor recibido": "Vacío / NaN",
+                    "Regla de dominio": f"Valores permitidos: {permitidos_str}",
+                })
+            elif pd.isna(val_num) or not np.isfinite(val_num) or float(val_num) != int(val_num):
+                errores.append({
+                    "Fila": fila_num,
+                    "Columna": col,
+                    "Valor recibido": str(val_raw),
+                    "Regla de dominio": f"Entero en: {permitidos_str}",
+                })
+            elif int(val_num) not in permitidos:
+                errores.append({
+                    "Fila": fila_num,
+                    "Columna": col,
+                    "Valor recibido": str(int(val_num)),
+                    "Regla de dominio": f"Valores permitidos: {permitidos_str}",
+                })
+
+    # 3. Variables categóricas
+    for col, info in cfg["categoricas"].items():
+        permitidos = set(info["opciones"])
+        permitidos_str = ", ".join(info["opciones"])
+        serie_raw = df_in[col]
+
+        for fila_num, idx in enumerate(df_in.index, start=2):
+            val_raw = serie_raw.loc[idx]
+
+            if pd.isna(val_raw) or str(val_raw).strip() == "":
+                errores.append({
+                    "Fila": fila_num,
+                    "Columna": col,
+                    "Valor recibido": "Vacío / NaN",
+                    "Regla de dominio": f"Categorías válidas: {permitidos_str}",
+                })
+            elif str(val_raw).strip() not in permitidos:
+                errores.append({
+                    "Fila": fila_num,
+                    "Columna": col,
+                    "Valor recibido": str(val_raw),
+                    "Regla de dominio": f"Categorías válidas: {permitidos_str}",
+                })
+
+    return errores
+
+
 def preparar_tipos(df_in: pd.DataFrame, cfg: dict) -> pd.DataFrame:
     df_out = df_in[cfg["columnas"]].copy()
     for col in list(cfg["numericas"].keys()) + list(cfg["ordinales"].keys()):
         df_out[col] = pd.to_numeric(df_out[col], errors="raise").astype("int64")
     for col in cfg["categoricas"].keys():
-        df_out[col] = df_out[col].astype(str)
+        df_out[col] = df_out[col].astype(str).str.strip()
     return df_out
 
 
@@ -208,10 +333,11 @@ with tab_caso:
                     )
                 else:
                     info = cfg["numericas"][col]
+                    min_val, max_val = obtener_rango_numerico(col, cfg)
                     caso[col] = destino.number_input(
                         etiqueta,
-                        min_value=info["min"],
-                        max_value=info["max"],
+                        min_value=min_val,
+                        max_value=max_val,
                         value=info["default"],
                         step=1,
                         key=f"in_{col}",
@@ -265,7 +391,8 @@ with tab_caso:
 with tab_lote:
     st.write(
         "Subí un archivo CSV con los 27 predictores del modelo (puede incluir opcionalmente "
-        "`EmployeeNumber` para conservar el legajo en el archivo de salida)."
+        "`EmployeeNumber` para conservar el legajo en el archivo de salida). "
+        "Todos los campos se validan contra el dominio permitido antes de predecir."
     )
 
     plantilla_dict = {"EmployeeNumber": 9999}
@@ -287,60 +414,85 @@ with tab_lote:
 
     archivo = st.file_uploader("Subir archivo CSV para predicción por lotes", type="csv")
     if archivo is not None:
-        lote_original = pd.read_csv(archivo)
-        faltantes = [c for c in COLUMNAS if c not in lote_original.columns]
-        if faltantes:
-            st.error(f"Faltan columnas requeridas: {', '.join(faltantes)}")
+        try:
+            lote_original = pd.read_csv(archivo)
+        except Exception as error:
+            st.error(f"No se pudo leer el archivo CSV: {error}")
         else:
-            try:
-                entrada_lote = preparar_tipos(lote_original, cfg)
-                t0 = time.perf_counter()
-                probas_lote = np.asarray(modelo.predict(entrada_lote))[:, 1]
-                tiempo_ms = (time.perf_counter() - t0) * 1000
-            except Exception as error:
-                st.error(f"El modelo rechazó los datos del lote: {error}")
+            faltantes = [c for c in COLUMNAS if c not in lote_original.columns]
+            if faltantes:
+                st.error(
+                    f"Lote rechazado: faltan columnas requeridas ({len(faltantes)}): "
+                    f"{', '.join(faltantes)}"
+                )
             else:
-                resultado_lote = lote_original.copy()
-                resultado_lote["prob_desvinculacion"] = np.round(probas_lote, 4)
-                resultado_lote["prediccion_num"] = (probas_lote >= UMBRAL).astype(int)
-                resultado_lote["prediccion"] = np.where(resultado_lote["prediccion_num"] == 1, "Yes", "No")
-                resultado_lote["nivel_riesgo"] = [
-                    clasificar_riesgo(p, UMBRAL, UMBRAL_ALTO) for p in probas_lote
-                ]
+                errores_dominio = validar_dominio_lote(lote_original, cfg)
+                if errores_dominio:
+                    st.error(
+                        f"Lote rechazado: se detectaron {len(errores_dominio)} valor(es) fuera de "
+                        "dominio o con formato inválido. Corregí el CSV y volvé a intentarlo."
+                    )
+                    st.dataframe(
+                        pd.DataFrame(errores_dominio),
+                        hide_index=True,
+                        use_container_width=True,
+                    )
+                else:
+                    try:
+                        entrada_lote = preparar_tipos(lote_original, cfg)
+                        t0 = time.perf_counter()
+                        probas_lote = np.asarray(modelo.predict(entrada_lote))[:, 1]
+                        tiempo_ms = (time.perf_counter() - t0) * 1000
+                    except Exception as error:
+                        st.error(f"El modelo rechazó los datos del lote: {error}")
+                    else:
+                        resultado_lote = lote_original.copy()
+                        resultado_lote["prob_desvinculacion"] = np.round(probas_lote, 4)
+                        resultado_lote["prediccion_num"] = (probas_lote >= UMBRAL).astype(int)
+                        resultado_lote["prediccion"] = np.where(
+                            resultado_lote["prediccion_num"] == 1, "Yes", "No"
+                        )
+                        resultado_lote["nivel_riesgo"] = [
+                            clasificar_riesgo(p, UMBRAL, UMBRAL_ALTO) for p in probas_lote
+                        ]
 
-                n_casos = len(resultado_lote)
-                n_alertas = int((resultado_lote["prediccion_num"] == 1).sum())
-                n_altas = int((resultado_lote["nivel_riesgo"] == "Alto").sum())
+                        n_casos = len(resultado_lote)
+                        n_alertas = int((resultado_lote["prediccion_num"] == 1).sum())
+                        n_altas = int((resultado_lote["nivel_riesgo"] == "Alto").sum())
 
-                resumen_lote = (
-                    f"Archivo={archivo.name} | N={n_casos} | "
-                    f"OverTime=Yes: {(entrada_lote['OverTime'] == 'Yes').mean():.1%} | "
-                    f"Edad med={entrada_lote['Age'].median():.0f} | "
-                    f"Ingreso med=${entrada_lote['MonthlyIncome'].median():.0f}"
-                )
-                pred_lote_log = (
-                    f"{n_alertas}/{n_casos} alertas ({n_alertas/n_casos:.1%}) | "
-                    f"Riesgo Alto={n_altas} | Prob media={probas_lote.mean():.3f}"
-                )
-                registrar_en_bitacora(
-                    cfg["version_modelo"], "lote", n_casos, resumen_lote, pred_lote_log, tiempo_ms
-                )
+                        resumen_lote = (
+                            f"Archivo={archivo.name} | N={n_casos} | "
+                            f"OverTime=Yes: {(entrada_lote['OverTime'] == 'Yes').mean():.1%} | "
+                            f"Edad med={entrada_lote['Age'].median():.0f} | "
+                            f"Ingreso med=${entrada_lote['MonthlyIncome'].median():.0f}"
+                        )
+                        pred_lote_log = (
+                            f"{n_alertas}/{n_casos} alertas ({n_alertas/n_casos:.1%}) | "
+                            f"Riesgo Alto={n_altas} | Prob media={probas_lote.mean():.3f}"
+                        )
+                        registrar_en_bitacora(
+                            cfg["version_modelo"], "lote", n_casos, resumen_lote, pred_lote_log, tiempo_ms
+                        )
 
-                k1, k2, k3, k4 = st.columns(4)
-                k1.metric("Empleados evaluados", f"{n_casos:,}")
-                k2.metric("Alertas (Yes)", f"{n_alertas} ({n_alertas/n_casos:.1%})")
-                k3.metric("Riesgo Alto", f"{n_altas}")
-                k4.metric("Tiempo del lote", f"{tiempo_ms:.1f} ms")
+                        k1, k2, k3, k4 = st.columns(4)
+                        k1.metric("Empleados evaluados", f"{n_casos:,}")
+                        k2.metric("Alertas (Yes)", f"{n_alertas} ({n_alertas/n_casos:.1%})")
+                        k3.metric("Riesgo Alto", f"{n_altas}")
+                        k4.metric("Tiempo del lote", f"{tiempo_ms:.1f} ms")
 
-                st.bar_chart(resultado_lote["nivel_riesgo"].value_counts().reindex(["Bajo", "Medio", "Alto"], fill_value=0))
-                st.dataframe(resultado_lote.head(100), hide_index=True)
+                        st.bar_chart(
+                            resultado_lote["nivel_riesgo"]
+                            .value_counts()
+                            .reindex(["Bajo", "Medio", "Alto"], fill_value=0)
+                        )
+                        st.dataframe(resultado_lote.head(100), hide_index=True)
 
-                st.download_button(
-                    "Descargar predicciones CSV",
-                    resultado_lote.to_csv(index=False),
-                    file_name="predicciones_nova.csv",
-                    mime="text/csv",
-                )
+                        st.download_button(
+                            "Descargar predicciones CSV",
+                            resultado_lote.to_csv(index=False),
+                            file_name="predicciones_nova.csv",
+                            mime="text/csv",
+                        )
 
 # ---------------------------------------------------------------- Pestaña 3: Bitácora
 with tab_bitacora:
