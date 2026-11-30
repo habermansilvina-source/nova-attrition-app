@@ -180,82 +180,97 @@ def obtener_rol_default(cfg: dict) -> str:
     return rol_default if rol_default in roles_validos else roles_validos[0]
 
 
-def validar_coherencia_fila(fila: dict, etiqueta_fila) -> list:
-    """Valida reglas de coherencia lógica entre variables para un registro válido en dominio."""
+def validar_coherencia_fila(fila: dict, registro_num, fila_csv=None, cols_invalidas=None) -> list:
+    """Valida reglas de coherencia lógica evaluando cada par de columnas si ambas son válidas."""
+    cols_invalidas = cols_invalidas or set()
     errores = []
-    age = int(fila["Age"])
-    twy = int(fila["TotalWorkingYears"])
-    yac = int(fila["YearsAtCompany"])
-    ycr = int(fila["YearsInCurrentRole"])
-    yslp = int(fila["YearsSinceLastPromotion"])
-    ywcm = int(fila["YearsWithCurrManager"])
-    dept = str(fila["Department"]).strip()
-    role = str(fila["JobRole"]).strip()
 
-    if twy > age - 18:
-        errores.append({
-            "Fila": etiqueta_fila,
-            "Tipo": "Coherencia lógica",
-            "Columna": "TotalWorkingYears / Age",
-            "Valor recibido": f"Exp={twy}, Edad={age}",
-            "Regla": "La experiencia total no puede superar Edad - 18",
-        })
+    def valido(*cols):
+        return all(c not in cols_invalidas for c in cols)
 
-    if yac > twy:
-        errores.append({
-            "Fila": etiqueta_fila,
+    def armar_error(columna, valor, regla):
+        item = {"Registro #": registro_num}
+        if fila_csv is not None:
+            item["Fila CSV (Excel)"] = fila_csv
+        item.update({
             "Tipo": "Coherencia lógica",
-            "Columna": "YearsAtCompany / TotalWorkingYears",
-            "Valor recibido": f"Empresa={yac}, Exp={twy}",
-            "Regla": "La antigüedad en la empresa no puede superar la experiencia total",
+            "Columna": columna,
+            "Valor recibido": valor,
+            "Regla": regla,
         })
+        return item
 
-    if ycr > yac:
-        errores.append({
-            "Fila": etiqueta_fila,
-            "Tipo": "Coherencia lógica",
-            "Columna": "YearsInCurrentRole / YearsAtCompany",
-            "Valor recibido": f"Rol={ycr}, Empresa={yac}",
-            "Regla": "Los años en el rol actual no pueden superar la antigüedad en la empresa",
-        })
+    if valido("Age", "TotalWorkingYears"):
+        age = int(fila["Age"])
+        twy = int(fila["TotalWorkingYears"])
+        if twy > age - 18:
+            errores.append(armar_error(
+                "TotalWorkingYears / Age",
+                f"Exp={twy}, Edad={age}",
+                "La experiencia total no puede superar Edad - 18",
+            ))
 
-    if ywcm > yac:
-        errores.append({
-            "Fila": etiqueta_fila,
-            "Tipo": "Coherencia lógica",
-            "Columna": "YearsWithCurrManager / YearsAtCompany",
-            "Valor recibido": f"Líder={ywcm}, Empresa={yac}",
-            "Regla": "Los años con el líder actual no pueden superar la antigüedad en la empresa",
-        })
+    if valido("YearsAtCompany", "TotalWorkingYears"):
+        yac = int(fila["YearsAtCompany"])
+        twy = int(fila["TotalWorkingYears"])
+        if yac > twy:
+            errores.append(armar_error(
+                "YearsAtCompany / TotalWorkingYears",
+                f"Empresa={yac}, Exp={twy}",
+                "La antigüedad en la empresa no puede superar la experiencia total",
+            ))
 
-    if yslp > yac:
-        errores.append({
-            "Fila": etiqueta_fila,
-            "Tipo": "Coherencia lógica",
-            "Columna": "YearsSinceLastPromotion / YearsAtCompany",
-            "Valor recibido": f"Ascenso={yslp}, Empresa={yac}",
-            "Regla": "Los años desde el último ascenso no pueden superar la antigüedad en la empresa",
-        })
+    if valido("YearsInCurrentRole", "YearsAtCompany"):
+        ycr = int(fila["YearsInCurrentRole"])
+        yac = int(fila["YearsAtCompany"])
+        if ycr > yac:
+            errores.append(armar_error(
+                "YearsInCurrentRole / YearsAtCompany",
+                f"Rol={ycr}, Empresa={yac}",
+                "Los años en el rol actual no pueden superar la antigüedad en la empresa",
+            ))
 
-    roles_validos = ROLES_POR_DEPARTAMENTO.get(dept)
-    if roles_validos is not None and role not in roles_validos:
-        errores.append({
-            "Fila": etiqueta_fila,
-            "Tipo": "Coherencia lógica",
-            "Columna": "JobRole / Department",
-            "Valor recibido": f"{role} en {dept}",
-            "Regla": f"Roles válidos para {dept}: {', '.join(roles_validos)}",
-        })
+    if valido("YearsWithCurrManager", "YearsAtCompany"):
+        ywcm = int(fila["YearsWithCurrManager"])
+        yac = int(fila["YearsAtCompany"])
+        if ywcm > yac:
+            errores.append(armar_error(
+                "YearsWithCurrManager / YearsAtCompany",
+                f"Líder={ywcm}, Empresa={yac}",
+                "Los años con el líder actual no pueden superar la antigüedad en la empresa",
+            ))
+
+    if valido("YearsSinceLastPromotion", "YearsAtCompany"):
+        yslp = int(fila["YearsSinceLastPromotion"])
+        yac = int(fila["YearsAtCompany"])
+        if yslp > yac:
+            errores.append(armar_error(
+                "YearsSinceLastPromotion / YearsAtCompany",
+                f"Ascenso={yslp}, Empresa={yac}",
+                "Los años desde el último ascenso no pueden superar la antigüedad en la empresa",
+            ))
+
+    if valido("Department", "JobRole"):
+        dept = str(fila["Department"]).strip()
+        role = str(fila["JobRole"]).strip()
+        roles_validos = ROLES_POR_DEPARTAMENTO.get(dept)
+        if roles_validos is not None and role not in roles_validos:
+            errores.append(armar_error(
+                "JobRole / Department",
+                f"{role} en {dept}",
+                f"Roles válidos para {dept}: {', '.join(roles_validos)}",
+            ))
 
     return errores
 
 
 def validar_lote(df_in: pd.DataFrame, cfg: dict) -> list:
-    """Valida dominio por columna y coherencia lógica entre columnas para todo el lote."""
+    """Valida fila por fila el dominio y la coherencia lógica, devolviendo errores ordenados."""
     errores = []
     if df_in.empty:
         errores.append({
-            "Fila": "-",
+            "Registro #": "-",
+            "Fila CSV (Excel)": "-",
             "Tipo": "Dominio",
             "Columna": "-",
             "Valor recibido": "(archivo vacío)",
@@ -263,117 +278,115 @@ def validar_lote(df_in: pd.DataFrame, cfg: dict) -> list:
         })
         return errores
 
-    filas_con_error_dominio = set()
+    for registro_num, idx in enumerate(df_in.index, start=1):
+        fila_csv = registro_num + 1  # Fila 1 = encabezados en CSV/Excel
+        fila = df_in.loc[idx]
+        cols_invalidas = set()
 
-    # 1. Validación de variables numéricas continuas
-    for col in cfg["numericas"].keys():
-        min_val, max_val = obtener_rango_numerico(col, cfg)
-        serie_raw = df_in[col]
-        serie_num = pd.to_numeric(serie_raw, errors="coerce")
-
-        for fila_num, idx in enumerate(df_in.index, start=2):
-            val_raw = serie_raw.loc[idx]
-            val_num = serie_num.loc[idx]
+        # 1. Variables numéricas continuas
+        for col in cfg["numericas"].keys():
+            min_val, max_val = obtener_rango_numerico(col, cfg)
+            val_raw = fila[col]
+            val_num = pd.to_numeric(val_raw, errors="coerce")
 
             if pd.isna(val_raw) or (isinstance(val_raw, str) and val_raw.strip() == ""):
-                filas_con_error_dominio.add(idx)
+                cols_invalidas.add(col)
                 errores.append({
-                    "Fila": fila_num,
+                    "Registro #": registro_num,
+                    "Fila CSV (Excel)": fila_csv,
                     "Tipo": "Dominio",
                     "Columna": col,
                     "Valor recibido": "Vacío / NaN",
                     "Regla": f"Entero obligatorio entre {min_val} y {max_val}",
                 })
             elif pd.isna(val_num) or not np.isfinite(val_num) or float(val_num) != int(val_num):
-                filas_con_error_dominio.add(idx)
+                cols_invalidas.add(col)
                 errores.append({
-                    "Fila": fila_num,
+                    "Registro #": registro_num,
+                    "Fila CSV (Excel)": fila_csv,
                     "Tipo": "Dominio",
                     "Columna": col,
                     "Valor recibido": str(val_raw),
                     "Regla": f"Debe ser entero entre {min_val} y {max_val}",
                 })
             elif int(val_num) < min_val or int(val_num) > max_val:
-                filas_con_error_dominio.add(idx)
+                cols_invalidas.add(col)
                 errores.append({
-                    "Fila": fila_num,
+                    "Registro #": registro_num,
+                    "Fila CSV (Excel)": fila_csv,
                     "Tipo": "Dominio",
                     "Columna": col,
                     "Valor recibido": str(int(val_num)),
                     "Regla": f"Entero entre {min_val} y {max_val}",
                 })
 
-    # 2. Validación de variables ordinales
-    for col, info in cfg["ordinales"].items():
-        permitidos = set(info["opciones"])
-        permitidos_str = ", ".join(str(x) for x in info["opciones"])
-        serie_raw = df_in[col]
-        serie_num = pd.to_numeric(serie_raw, errors="coerce")
-
-        for fila_num, idx in enumerate(df_in.index, start=2):
-            val_raw = serie_raw.loc[idx]
-            val_num = serie_num.loc[idx]
+        # 2. Variables ordinales
+        for col, info in cfg["ordinales"].items():
+            permitidos = set(info["opciones"])
+            permitidos_str = ", ".join(str(x) for x in info["opciones"])
+            val_raw = fila[col]
+            val_num = pd.to_numeric(val_raw, errors="coerce")
 
             if pd.isna(val_raw) or (isinstance(val_raw, str) and val_raw.strip() == ""):
-                filas_con_error_dominio.add(idx)
+                cols_invalidas.add(col)
                 errores.append({
-                    "Fila": fila_num,
+                    "Registro #": registro_num,
+                    "Fila CSV (Excel)": fila_csv,
                     "Tipo": "Dominio",
                     "Columna": col,
                     "Valor recibido": "Vacío / NaN",
                     "Regla": f"Valores permitidos: {permitidos_str}",
                 })
             elif pd.isna(val_num) or not np.isfinite(val_num) or float(val_num) != int(val_num):
-                filas_con_error_dominio.add(idx)
+                cols_invalidas.add(col)
                 errores.append({
-                    "Fila": fila_num,
+                    "Registro #": registro_num,
+                    "Fila CSV (Excel)": fila_csv,
                     "Tipo": "Dominio",
                     "Columna": col,
                     "Valor recibido": str(val_raw),
                     "Regla": f"Entero en: {permitidos_str}",
                 })
             elif int(val_num) not in permitidos:
-                filas_con_error_dominio.add(idx)
+                cols_invalidas.add(col)
                 errores.append({
-                    "Fila": fila_num,
+                    "Registro #": registro_num,
+                    "Fila CSV (Excel)": fila_csv,
                     "Tipo": "Dominio",
                     "Columna": col,
                     "Valor recibido": str(int(val_num)),
                     "Regla": f"Valores permitidos: {permitidos_str}",
                 })
 
-    # 3. Validación de variables categóricas
-    for col, info in cfg["categoricas"].items():
-        permitidos = set(info["opciones"])
-        permitidos_str = ", ".join(info["opciones"])
-        serie_raw = df_in[col]
-
-        for fila_num, idx in enumerate(df_in.index, start=2):
-            val_raw = serie_raw.loc[idx]
+        # 3. Variables categóricas
+        for col, info in cfg["categoricas"].items():
+            permitidos = set(info["opciones"])
+            permitidos_str = ", ".join(info["opciones"])
+            val_raw = fila[col]
 
             if pd.isna(val_raw) or str(val_raw).strip() == "":
-                filas_con_error_dominio.add(idx)
+                cols_invalidas.add(col)
                 errores.append({
-                    "Fila": fila_num,
+                    "Registro #": registro_num,
+                    "Fila CSV (Excel)": fila_csv,
                     "Tipo": "Dominio",
                     "Columna": col,
                     "Valor recibido": "Vacío / NaN",
                     "Regla": f"Categorías válidas: {permitidos_str}",
                 })
             elif str(val_raw).strip() not in permitidos:
-                filas_con_error_dominio.add(idx)
+                cols_invalidas.add(col)
                 errores.append({
-                    "Fila": fila_num,
+                    "Registro #": registro_num,
+                    "Fila CSV (Excel)": fila_csv,
                     "Tipo": "Dominio",
                     "Columna": col,
                     "Valor recibido": str(val_raw),
                     "Regla": f"Categorías válidas: {permitidos_str}",
                 })
 
-    # 4. Validación de coherencia lógica en filas que pasaron el control de dominio
-    for fila_num, idx in enumerate(df_in.index, start=2):
-        if idx not in filas_con_error_dominio:
-            errores.extend(validar_coherencia_fila(df_in.loc[idx].to_dict(), fila_num))
+        # 4. Coherencia lógica para cada par de columnas válidas en esta fila
+        errores.extend(validar_coherencia_fila(fila.to_dict(), registro_num, fila_csv, cols_invalidas))
 
     return errores
 
