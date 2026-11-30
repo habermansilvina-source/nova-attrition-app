@@ -69,7 +69,7 @@ ESCALAS_ORDINALES = {
     "JobInvolvement": {1: "1 - Bajo", 2: "2 - Medio", 3: "3 - Alto", 4: "4 - Muy alto"},
 }
 
-# Dominio válido del dataset IBM HR (se combina con app_config.json para coherencia entre pestañas)
+# Dominio válido del dataset IBM HR (combinado con app_config.json para coherencia entre pestañas)
 RANGOS_DOMINIO = {
     "Age": (18, 60),
     "DistanceFromHome": (1, 29),
@@ -82,6 +82,20 @@ RANGOS_DOMINIO = {
     "YearsInCurrentRole": (0, 18),
     "YearsSinceLastPromotion": (0, 15),
     "YearsWithCurrManager": (0, 17),
+}
+
+# Coherencia estructura organizacional (verificada sobre el dataset IBM HR)
+ROLES_POR_DEPARTAMENTO = {
+    "Sales": ["Sales Executive", "Sales Representative", "Manager"],
+    "Human Resources": ["Human Resources", "Manager"],
+    "Research & Development": [
+        "Research Scientist",
+        "Laboratory Technician",
+        "Manufacturing Director",
+        "Healthcare Representative",
+        "Research Director",
+        "Manager",
+    ],
 }
 
 SECCIONES_FORMULARIO = [
@@ -158,19 +172,100 @@ def obtener_rango_numerico(col: str, cfg: dict):
     return min(info["min"], min_dom), max(info["max"], max_dom)
 
 
-def validar_dominio_lote(df_in: pd.DataFrame, cfg: dict) -> list:
-    """Valida que todos los registros del lote respeten el dominio esperado por el modelo."""
+def obtener_rol_default(cfg: dict) -> str:
+    """Garantiza que el JobRole precargado sea coherente con el Department por defecto."""
+    dept_default = cfg["categoricas"]["Department"]["default"]
+    rol_default = cfg["categoricas"]["JobRole"]["default"]
+    roles_validos = ROLES_POR_DEPARTAMENTO.get(dept_default, cfg["categoricas"]["JobRole"]["opciones"])
+    return rol_default if rol_default in roles_validos else roles_validos[0]
+
+
+def validar_coherencia_fila(fila: dict, etiqueta_fila) -> list:
+    """Valida reglas de coherencia lógica entre variables para un registro válido en dominio."""
+    errores = []
+    age = int(fila["Age"])
+    twy = int(fila["TotalWorkingYears"])
+    yac = int(fila["YearsAtCompany"])
+    ycr = int(fila["YearsInCurrentRole"])
+    yslp = int(fila["YearsSinceLastPromotion"])
+    ywcm = int(fila["YearsWithCurrManager"])
+    dept = str(fila["Department"]).strip()
+    role = str(fila["JobRole"]).strip()
+
+    if twy > age - 18:
+        errores.append({
+            "Fila": etiqueta_fila,
+            "Tipo": "Coherencia lógica",
+            "Columna": "TotalWorkingYears / Age",
+            "Valor recibido": f"Exp={twy}, Edad={age}",
+            "Regla": "La experiencia total no puede superar Edad - 18",
+        })
+
+    if yac > twy:
+        errores.append({
+            "Fila": etiqueta_fila,
+            "Tipo": "Coherencia lógica",
+            "Columna": "YearsAtCompany / TotalWorkingYears",
+            "Valor recibido": f"Empresa={yac}, Exp={twy}",
+            "Regla": "La antigüedad en la empresa no puede superar la experiencia total",
+        })
+
+    if ycr > yac:
+        errores.append({
+            "Fila": etiqueta_fila,
+            "Tipo": "Coherencia lógica",
+            "Columna": "YearsInCurrentRole / YearsAtCompany",
+            "Valor recibido": f"Rol={ycr}, Empresa={yac}",
+            "Regla": "Los años en el rol actual no pueden superar la antigüedad en la empresa",
+        })
+
+    if ywcm > yac:
+        errores.append({
+            "Fila": etiqueta_fila,
+            "Tipo": "Coherencia lógica",
+            "Columna": "YearsWithCurrManager / YearsAtCompany",
+            "Valor recibido": f"Líder={ywcm}, Empresa={yac}",
+            "Regla": "Los años con el líder actual no pueden superar la antigüedad en la empresa",
+        })
+
+    if yslp > yac:
+        errores.append({
+            "Fila": etiqueta_fila,
+            "Tipo": "Coherencia lógica",
+            "Columna": "YearsSinceLastPromotion / YearsAtCompany",
+            "Valor recibido": f"Ascenso={yslp}, Empresa={yac}",
+            "Regla": "Los años desde el último ascenso no pueden superar la antigüedad en la empresa",
+        })
+
+    roles_validos = ROLES_POR_DEPARTAMENTO.get(dept)
+    if roles_validos is not None and role not in roles_validos:
+        errores.append({
+            "Fila": etiqueta_fila,
+            "Tipo": "Coherencia lógica",
+            "Columna": "JobRole / Department",
+            "Valor recibido": f"{role} en {dept}",
+            "Regla": f"Roles válidos para {dept}: {', '.join(roles_validos)}",
+        })
+
+    return errores
+
+
+def validar_lote(df_in: pd.DataFrame, cfg: dict) -> list:
+    """Valida dominio por columna y coherencia lógica entre columnas para todo el lote."""
     errores = []
     if df_in.empty:
         errores.append({
             "Fila": "-",
+            "Tipo": "Dominio",
             "Columna": "-",
             "Valor recibido": "(archivo vacío)",
-            "Regla de dominio": "El CSV debe contener al menos un empleado",
+            "Regla": "El CSV debe contener al menos un empleado",
         })
         return errores
 
-    # 1. Variables numéricas continuas
+    filas_con_error_dominio = set()
+
+    # 1. Validación de variables numéricas continuas
     for col in cfg["numericas"].keys():
         min_val, max_val = obtener_rango_numerico(col, cfg)
         serie_raw = df_in[col]
@@ -181,28 +276,34 @@ def validar_dominio_lote(df_in: pd.DataFrame, cfg: dict) -> list:
             val_num = serie_num.loc[idx]
 
             if pd.isna(val_raw) or (isinstance(val_raw, str) and val_raw.strip() == ""):
+                filas_con_error_dominio.add(idx)
                 errores.append({
                     "Fila": fila_num,
+                    "Tipo": "Dominio",
                     "Columna": col,
                     "Valor recibido": "Vacío / NaN",
-                    "Regla de dominio": f"Entero obligatorio entre {min_val} y {max_val}",
+                    "Regla": f"Entero obligatorio entre {min_val} y {max_val}",
                 })
             elif pd.isna(val_num) or not np.isfinite(val_num) or float(val_num) != int(val_num):
+                filas_con_error_dominio.add(idx)
                 errores.append({
                     "Fila": fila_num,
+                    "Tipo": "Dominio",
                     "Columna": col,
                     "Valor recibido": str(val_raw),
-                    "Regla de dominio": f"Debe ser entero entre {min_val} y {max_val}",
+                    "Regla": f"Debe ser entero entre {min_val} y {max_val}",
                 })
             elif int(val_num) < min_val or int(val_num) > max_val:
+                filas_con_error_dominio.add(idx)
                 errores.append({
                     "Fila": fila_num,
+                    "Tipo": "Dominio",
                     "Columna": col,
                     "Valor recibido": str(int(val_num)),
-                    "Regla de dominio": f"Entero entre {min_val} y {max_val}",
+                    "Regla": f"Entero entre {min_val} y {max_val}",
                 })
 
-    # 2. Variables ordinales
+    # 2. Validación de variables ordinales
     for col, info in cfg["ordinales"].items():
         permitidos = set(info["opciones"])
         permitidos_str = ", ".join(str(x) for x in info["opciones"])
@@ -214,28 +315,34 @@ def validar_dominio_lote(df_in: pd.DataFrame, cfg: dict) -> list:
             val_num = serie_num.loc[idx]
 
             if pd.isna(val_raw) or (isinstance(val_raw, str) and val_raw.strip() == ""):
+                filas_con_error_dominio.add(idx)
                 errores.append({
                     "Fila": fila_num,
+                    "Tipo": "Dominio",
                     "Columna": col,
                     "Valor recibido": "Vacío / NaN",
-                    "Regla de dominio": f"Valores permitidos: {permitidos_str}",
+                    "Regla": f"Valores permitidos: {permitidos_str}",
                 })
             elif pd.isna(val_num) or not np.isfinite(val_num) or float(val_num) != int(val_num):
+                filas_con_error_dominio.add(idx)
                 errores.append({
                     "Fila": fila_num,
+                    "Tipo": "Dominio",
                     "Columna": col,
                     "Valor recibido": str(val_raw),
-                    "Regla de dominio": f"Entero en: {permitidos_str}",
+                    "Regla": f"Entero en: {permitidos_str}",
                 })
             elif int(val_num) not in permitidos:
+                filas_con_error_dominio.add(idx)
                 errores.append({
                     "Fila": fila_num,
+                    "Tipo": "Dominio",
                     "Columna": col,
                     "Valor recibido": str(int(val_num)),
-                    "Regla de dominio": f"Valores permitidos: {permitidos_str}",
+                    "Regla": f"Valores permitidos: {permitidos_str}",
                 })
 
-    # 3. Variables categóricas
+    # 3. Validación de variables categóricas
     for col, info in cfg["categoricas"].items():
         permitidos = set(info["opciones"])
         permitidos_str = ", ".join(info["opciones"])
@@ -245,19 +352,28 @@ def validar_dominio_lote(df_in: pd.DataFrame, cfg: dict) -> list:
             val_raw = serie_raw.loc[idx]
 
             if pd.isna(val_raw) or str(val_raw).strip() == "":
+                filas_con_error_dominio.add(idx)
                 errores.append({
                     "Fila": fila_num,
+                    "Tipo": "Dominio",
                     "Columna": col,
                     "Valor recibido": "Vacío / NaN",
-                    "Regla de dominio": f"Categorías válidas: {permitidos_str}",
+                    "Regla": f"Categorías válidas: {permitidos_str}",
                 })
             elif str(val_raw).strip() not in permitidos:
+                filas_con_error_dominio.add(idx)
                 errores.append({
                     "Fila": fila_num,
+                    "Tipo": "Dominio",
                     "Columna": col,
                     "Valor recibido": str(val_raw),
-                    "Regla de dominio": f"Categorías válidas: {permitidos_str}",
+                    "Regla": f"Categorías válidas: {permitidos_str}",
                 })
+
+    # 4. Validación de coherencia lógica en filas que pasaron el control de dominio
+    for fila_num, idx in enumerate(df_in.index, start=2):
+        if idx not in filas_con_error_dominio:
+            errores.extend(validar_coherencia_fila(df_in.loc[idx].to_dict(), fila_num))
 
     return errores
 
@@ -278,6 +394,7 @@ inicializar_bitacora()
 COLUMNAS = cfg["columnas"]
 UMBRAL = cfg["umbral_decision"]
 UMBRAL_ALTO = cfg["umbral_riesgo_alto"]
+ROL_DEFAULT = obtener_rol_default(cfg)
 
 # ---------------------------------------------------------------- Barra lateral
 with st.sidebar:
@@ -315,10 +432,11 @@ with tab_caso:
                 etiqueta = ETIQUETAS.get(col, col)
                 if col in cfg["categoricas"]:
                     info = cfg["categoricas"][col]
+                    valor_def = ROL_DEFAULT if col == "JobRole" else info["default"]
                     caso[col] = destino.selectbox(
                         etiqueta,
                         info["opciones"],
-                        index=info["opciones"].index(info["default"]),
+                        index=info["opciones"].index(valor_def),
                         key=f"in_{col}",
                     )
                 elif col in cfg["ordinales"]:
@@ -346,58 +464,68 @@ with tab_caso:
         enviado = st.form_submit_button("Predecir riesgo", type="primary", key="btn_predecir")
 
     if enviado:
-        entrada = preparar_tipos(pd.DataFrame([caso]), cfg)
-
-        t0 = time.perf_counter()
-        probas = np.asarray(modelo.predict(entrada))
-        tiempo_ms = (time.perf_counter() - t0) * 1000
-
-        prob = float(probas[0, 1])
-        pred_clase = "Yes" if prob >= UMBRAL else "No"
-        riesgo = clasificar_riesgo(prob, UMBRAL, UMBRAL_ALTO)
-
-        resumen = (
-            f"Dept={caso['Department']} | Rol={caso['JobRole']} | Edad={caso['Age']} | "
-            f"Ingreso=${caso['MonthlyIncome']} | OverTime={caso['OverTime']} | "
-            f"Antig={caso['YearsAtCompany']}a"
-        )
-        etiqueta_log = f"{pred_clase} (prob={prob:.3f}, riesgo={riesgo})"
-        registrar_en_bitacora(cfg["version_modelo"], "individual", 1, resumen, etiqueta_log, tiempo_ms)
-
-        col_m1, col_m2, col_m3 = st.columns(3)
-        col_m1.metric("Probabilidad de desvinculación", f"{prob:.1%}")
-        col_m2.metric("Nivel de riesgo", riesgo)
-        col_m3.metric("Tiempo de inferencia", f"{tiempo_ms:.1f} ms")
-
-        if riesgo == "Alto":
+        errores_caso = validar_coherencia_fila(caso, "Formulario")
+        if errores_caso:
             st.error(
-                f"**Alerta Alta ({prob:.1%}):** Alta probabilidad de desvinculación. "
-                "Recomendación: entrevista prioritaria con RR. HH. y revisión de compensación / carga horaria."
+                f"Datos inconsistentes: se detectaron {len(errores_caso)} error(es) de coherencia "
+                "lógica. Corregí los campos señalados antes de predecir."
             )
-        elif riesgo == "Medio":
-            st.warning(
-                f"**Alerta Media ({prob:.1%}):** Riesgo moderado de desvinculación. "
-                "Recomendación: charla preventiva de desarrollo, clima laboral y esquema de viajes/horas extras."
-            )
+            st.dataframe(pd.DataFrame(errores_caso), hide_index=True, use_container_width=True)
         else:
-            st.success(
-                f"**Riesgo Bajo ({prob:.1%}):** Perfil estable bajo el umbral operativo ({UMBRAL:.0%})."
-            )
+            entrada = preparar_tipos(pd.DataFrame([caso]), cfg)
 
-        with st.expander("Ver registro enviado al modelo"):
-            st.dataframe(entrada, hide_index=True)
+            t0 = time.perf_counter()
+            probas = np.asarray(modelo.predict(entrada))
+            tiempo_ms = (time.perf_counter() - t0) * 1000
+
+            prob = float(probas[0, 1])
+            pred_clase = "Yes" if prob >= UMBRAL else "No"
+            riesgo = clasificar_riesgo(prob, UMBRAL, UMBRAL_ALTO)
+
+            resumen = (
+                f"Dept={caso['Department']} | Rol={caso['JobRole']} | Edad={caso['Age']} | "
+                f"Ingreso=${caso['MonthlyIncome']} | OverTime={caso['OverTime']} | "
+                f"Antig={caso['YearsAtCompany']}a"
+            )
+            etiqueta_log = f"{pred_clase} (prob={prob:.3f}, riesgo={riesgo})"
+            registrar_en_bitacora(cfg["version_modelo"], "individual", 1, resumen, etiqueta_log, tiempo_ms)
+
+            col_m1, col_m2, col_m3 = st.columns(3)
+            col_m1.metric("Probabilidad de desvinculación", f"{prob:.1%}")
+            col_m2.metric("Nivel de riesgo", riesgo)
+            col_m3.metric("Tiempo de inferencia", f"{tiempo_ms:.1f} ms")
+
+            if riesgo == "Alto":
+                st.error(
+                    f"**Alerta Alta ({prob:.1%}):** Alta probabilidad de desvinculación. "
+                    "Recomendación: entrevista prioritaria con RR. HH. y revisión de compensación / carga horaria."
+                )
+            elif riesgo == "Medio":
+                st.warning(
+                    f"**Alerta Media ({prob:.1%}):** Riesgo moderado de desvinculación. "
+                    "Recomendación: charla preventiva de desarrollo, clima laboral y esquema de viajes/horas extras."
+                )
+            else:
+                st.success(
+                    f"**Riesgo Bajo ({prob:.1%}):** Perfil estable bajo el umbral operativo ({UMBRAL:.0%})."
+                )
+
+            with st.expander("Ver registro enviado al modelo"):
+                st.dataframe(entrada, hide_index=True)
 
 # ---------------------------------------------------------------- Pestaña 2: Lote (CSV)
 with tab_lote:
     st.write(
         "Subí un archivo CSV con los 27 predictores del modelo (puede incluir opcionalmente "
         "`EmployeeNumber` para conservar el legajo en el archivo de salida). "
-        "Todos los campos se validan contra el dominio permitido antes de predecir."
+        "Antes de predecir se validan el dominio de cada campo y la coherencia lógica entre columnas."
     )
 
     plantilla_dict = {"EmployeeNumber": 9999}
     for c in COLUMNAS:
-        if c in cfg["categoricas"]:
+        if c == "JobRole":
+            plantilla_dict[c] = ROL_DEFAULT
+        elif c in cfg["categoricas"]:
             plantilla_dict[c] = cfg["categoricas"][c]["default"]
         elif c in cfg["ordinales"]:
             plantilla_dict[c] = cfg["ordinales"][c]["default"]
@@ -426,14 +554,14 @@ with tab_lote:
                     f"{', '.join(faltantes)}"
                 )
             else:
-                errores_dominio = validar_dominio_lote(lote_original, cfg)
-                if errores_dominio:
+                errores_lote = validar_lote(lote_original, cfg)
+                if errores_lote:
                     st.error(
-                        f"Lote rechazado: se detectaron {len(errores_dominio)} valor(es) fuera de "
-                        "dominio o con formato inválido. Corregí el CSV y volvé a intentarlo."
+                        f"Lote rechazado: se detectaron {len(errores_lote)} error(es) de dominio "
+                        "o coherencia lógica. Corregí el CSV y volvé a intentarlo."
                     )
                     st.dataframe(
-                        pd.DataFrame(errores_dominio),
+                        pd.DataFrame(errores_lote),
                         hide_index=True,
                         use_container_width=True,
                     )
