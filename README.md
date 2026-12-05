@@ -18,6 +18,7 @@ nova-attrition-app/
 ├── model/                       # Artefacto MLflow v1.0.0 (pipeline + Regresión Logística)
 ├── notebooks/
 │   └── Colab_Final.ipynb        # EDA, preprocesamiento, modelado, equidad, monitoreo e interpretabilidad
+│   └── Despliegue.ipynb         # Despliegue del modelo
 ├── data/
 │   └── lote_produccion_nova.csv # Lote de prueba de producción (n = 147, opcional)
 ├── requirements.txt             # Dependencias de la aplicación web en producción
