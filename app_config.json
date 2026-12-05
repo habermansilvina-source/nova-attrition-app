@@ -4,7 +4,6 @@
   "organizacion": "Nova BioPharma",
   "algoritmo": "Regresión Logística regularizada (L2, C=0.1, balanceada) · MLflow",
   "umbral_decision": 0.5,
-  "umbral_riesgo_alto": 0.7,
   "metricas_prueba": {
     "roc_auc": 0.7915,
     "pr_auc": 0.6735,
