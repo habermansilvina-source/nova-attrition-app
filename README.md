@@ -6,6 +6,7 @@ Trabajo Práctico Integrador — **E72.1.02 Implementación de Modelos de Aprend
 **Aplicación desplegada:** https://nova-attrition-app-6srkeffmvjehakjaisxbv7.streamlit.app/
 **Tablero ágil (GitHub Projects):** https://github.com/habermansilvina-source/nova-attrition-app
 
+---
 
 ## Estructura del repositorio
 
