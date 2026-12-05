@@ -1,4 +1,4 @@
-"""Aplicación web para predicción de riesgo de desvinculación · Nova BioPharma."""
+"""Aplicación web para predicción de probabilidad de desvinculación · Nova BioPharma."""
 import json
 import time
 from datetime import datetime, timezone
@@ -22,7 +22,7 @@ COLUMNAS_BITACORA = [
 ]
 
 st.set_page_config(
-    page_title="Alerta Temprana de Desvinculación · Nova BioPharma",
+    page_title="Predicción de Desvinculación · Nova BioPharma",
     page_icon="🧬",
     layout="wide",
 )
@@ -156,14 +156,6 @@ def registrar_en_bitacora(version, modo, cantidad, resumen_entrada, prediccion, 
         "tiempo_ejecucion_ms": round(float(tiempo_ms), 2),
     }])
     fila.to_csv(ARCHIVO_BITACORA, mode="a", header=False, index=False)
-
-
-def clasificar_riesgo(prob, umbral_medio, umbral_alto):
-    if prob >= umbral_alto:
-        return "Alto"
-    if prob >= umbral_medio:
-        return "Medio"
-    return "Bajo"
 
 
 def obtener_rango_numerico(col: str, cfg: dict):
@@ -406,7 +398,6 @@ inicializar_bitacora()
 
 COLUMNAS = cfg["columnas"]
 UMBRAL = cfg["umbral_decision"]
-UMBRAL_ALTO = cfg["umbral_riesgo_alto"]
 ROL_DEFAULT = obtener_rol_default(cfg)
 
 # ---------------------------------------------------------------- Barra lateral
@@ -416,18 +407,18 @@ with st.sidebar:
     st.write(f"**Versión:** `{cfg['version_modelo']}`")
     st.write(f"**Entrenado:** {cfg['fecha_entrenamiento']}")
     st.write(f"**Algoritmo:** {cfg['algoritmo']}")
-    st.write(f"**Umbral de alerta:** {UMBRAL:.0%} (Riesgo alto ≥ {UMBRAL_ALTO:.0%})")
+    st.write(f"**Umbral de clasificación:** {UMBRAL:.0%}")
     st.write("**Métricas en Test (offline):**")
     st.json(cfg["metricas_prueba"])
     st.caption(
-        "Prioridad de negocio: maximizar Recall para evitar la pérdida de talento técnico "
-        "y usar la probabilidad para graduar la intervención de RR. HH."
+        "Alcance predictivo: estima la probabilidad individual de desvinculación para "
+        "apoyar la priorización y evaluación contextual por parte de RR. HH."
     )
 
-st.title("🧬 Alerta Temprana de Desvinculación · Nova BioPharma")
+st.title("🧬 Predicción de Desvinculación · Nova BioPharma")
 st.write(
     "Estima la probabilidad individual o por lote de que un colaborador se desvincule voluntariamente, "
-    "para priorizar acciones preventivas de retención."
+    "para apoyar la priorización de evaluaciones preventivas por parte de Recursos Humanos."
 )
 
 tab_caso, tab_lote, tab_bitacora = st.tabs(["Un caso", "Lote (CSV)", "Bitácora"])
@@ -474,7 +465,7 @@ with tab_caso:
                         key=f"in_{col}",
                     )
 
-        enviado = st.form_submit_button("Predecir riesgo", type="primary", key="btn_predecir")
+        enviado = st.form_submit_button("Calcular probabilidad", type="primary", key="btn_predecir")
 
     if enviado:
         errores_caso = validar_coherencia_fila(caso, "Formulario")
@@ -493,34 +484,33 @@ with tab_caso:
 
             prob = float(probas[0, 1])
             pred_clase = "Yes" if prob >= UMBRAL else "No"
-            riesgo = clasificar_riesgo(prob, UMBRAL, UMBRAL_ALTO)
 
             resumen = (
                 f"Dept={caso['Department']} | Rol={caso['JobRole']} | Edad={caso['Age']} | "
                 f"Ingreso=${caso['MonthlyIncome']} | OverTime={caso['OverTime']} | "
                 f"Antig={caso['YearsAtCompany']}a"
             )
-            etiqueta_log = f"{pred_clase} (prob={prob:.3f}, riesgo={riesgo})"
+            etiqueta_log = f"{pred_clase} (prob={prob:.3f})"
             registrar_en_bitacora(cfg["version_modelo"], "individual", 1, resumen, etiqueta_log, tiempo_ms)
 
             col_m1, col_m2, col_m3 = st.columns(3)
             col_m1.metric("Probabilidad de desvinculación", f"{prob:.1%}")
-            col_m2.metric("Nivel de riesgo", riesgo)
+            col_m2.metric(
+                f"Clasificación (umbral {UMBRAL:.0%})",
+                "Alerta (Yes)" if pred_clase == "Yes" else "Sin alerta (No)",
+            )
             col_m3.metric("Tiempo de inferencia", f"{tiempo_ms:.1f} ms")
 
-            if riesgo == "Alto":
-                st.error(
-                    f"**Alerta Alta ({prob:.1%}):** Alta probabilidad de desvinculación. "
-                    "Recomendación: entrevista prioritaria con RR. HH. y revisión de compensación / carga horaria."
-                )
-            elif riesgo == "Medio":
+            if pred_clase == "Yes":
                 st.warning(
-                    f"**Alerta Media ({prob:.1%}):** Riesgo moderado de desvinculación. "
-                    "Recomendación: charla preventiva de desarrollo, clima laboral y esquema de viajes/horas extras."
+                    f"**Alerta activa ({prob:.1%}):** la probabilidad estimada supera el umbral de "
+                    f"clasificación ({UMBRAL:.0%}). Se sugiere priorizar el caso para evaluación "
+                    "contextual por parte de RR. HH."
                 )
             else:
                 st.success(
-                    f"**Riesgo Bajo ({prob:.1%}):** Perfil estable bajo el umbral operativo ({UMBRAL:.0%})."
+                    f"**Sin alerta ({prob:.1%}):** la probabilidad estimada se ubica por debajo "
+                    f"del umbral de clasificación ({UMBRAL:.0%})."
                 )
 
             with st.expander("Ver registro enviado al modelo"):
@@ -593,13 +583,12 @@ with tab_lote:
                         resultado_lote["prediccion"] = np.where(
                             resultado_lote["prediccion_num"] == 1, "Yes", "No"
                         )
-                        resultado_lote["nivel_riesgo"] = [
-                            clasificar_riesgo(p, UMBRAL, UMBRAL_ALTO) for p in probas_lote
-                        ]
+                        resultado_lote = resultado_lote.sort_values(
+                            "prob_desvinculacion", ascending=False
+                        ).reset_index(drop=True)
 
                         n_casos = len(resultado_lote)
                         n_alertas = int((resultado_lote["prediccion_num"] == 1).sum())
-                        n_altas = int((resultado_lote["nivel_riesgo"] == "Alto").sum())
 
                         resumen_lote = (
                             f"Archivo={archivo.name} | N={n_casos} | "
@@ -609,7 +598,7 @@ with tab_lote:
                         )
                         pred_lote_log = (
                             f"{n_alertas}/{n_casos} alertas ({n_alertas/n_casos:.1%}) | "
-                            f"Riesgo Alto={n_altas} | Prob media={probas_lote.mean():.3f}"
+                            f"Prob media={probas_lote.mean():.3f} | Prob max={probas_lote.max():.3f}"
                         )
                         registrar_en_bitacora(
                             cfg["version_modelo"], "lote", n_casos, resumen_lote, pred_lote_log, tiempo_ms
@@ -617,15 +606,28 @@ with tab_lote:
 
                         k1, k2, k3, k4 = st.columns(4)
                         k1.metric("Empleados evaluados", f"{n_casos:,}")
-                        k2.metric("Alertas (Yes)", f"{n_alertas} ({n_alertas/n_casos:.1%})")
-                        k3.metric("Riesgo Alto", f"{n_altas}")
+                        k2.metric(f"Alertas (p ≥ {UMBRAL:.0%})", f"{n_alertas} ({n_alertas/n_casos:.1%})")
+                        k3.metric("Probabilidad media", f"{probas_lote.mean():.1%}")
                         k4.metric("Tiempo del lote", f"{tiempo_ms:.1f} ms")
 
-                        st.bar_chart(
-                            resultado_lote["nivel_riesgo"]
+                        etiquetas_bins = [
+                            "0-10%", "10-20%", "20-30%", "30-40%", "40-50%",
+                            "50-60%", "60-70%", "70-80%", "80-90%", "90-100%",
+                        ]
+                        dist_prob = (
+                            pd.cut(
+                                probas_lote * 100,
+                                bins=[0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100.0001],
+                                labels=etiquetas_bins,
+                                right=False,
+                            )
                             .value_counts()
-                            .reindex(["Bajo", "Medio", "Alto"], fill_value=0)
+                            .reindex(etiquetas_bins, fill_value=0)
                         )
+                        st.caption("Distribución de probabilidades estimadas de desvinculación (cantidad de empleados)")
+                        st.bar_chart(dist_prob)
+
+                        st.caption("Resultados ordenados de mayor a menor probabilidad estimada (primeros 100 registros):")
                         st.dataframe(resultado_lote.head(100), hide_index=True)
 
                         st.download_button(
