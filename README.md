@@ -2,9 +2,9 @@
 
 Trabajo Práctico Integrador — **E72.1.02 Implementación de Modelos de Aprendizaje Automático** (ENAP · UBA).
 
-**Integrantes:** Cosme Cesar Di Vagno, Leandro Bustamante y Silvina Haberman  
-**Aplicación desplegada:** https://nova-attrition-app-6srkeffmvjehakjaisxbv7.streamlit.app/
-**Tablero ágil (GitHub Projects):** https://github.com/habermansilvina-source/nova-attrition-app
+**Integrantes:** Cosme Cesar Di Vagno, Leandro Bustamante y Silvina Haberman    
+**Aplicación desplegada:** https://nova-attrition-app-6srkeffmvjehakjaisxbv7.streamlit.app/    
+**Tablero ágil (GitHub Projects):** https://github.com/users/habermansilvina-source/projects/3/views/1
 
 ---
 
