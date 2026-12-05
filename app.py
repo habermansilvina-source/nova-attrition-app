@@ -497,7 +497,7 @@ with tab_caso:
             col_m1.metric("Probabilidad de desvinculación", f"{prob:.1%}")
             col_m2.metric(
                 f"Clasificación (umbral {UMBRAL:.0%})",
-                "Alerta (Yes)" if pred_clase == "Yes" else "Sin alerta (No)",
+                "Attrition pred: Yes" if pred_clase == "Yes" else "Attrition pred: No",
             )
             col_m3.metric("Tiempo de inferencia", f"{tiempo_ms:.1f} ms")
 
