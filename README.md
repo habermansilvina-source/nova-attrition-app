@@ -12,17 +12,21 @@ Trabajo Práctico Integrador — **E72.1.02 Implementación de Modelos de Aprend
 
 ```text
 nova-attrition-app/
-├── app.py                       # Aplicación web en Streamlit (individual, lote CSV y bitácora)
-├── app_config.json              # Parámetros operativos (columnas, dominios y umbral 0.50)
-├── bitacora_predicciones.csv    # Registro persistente de inferencias (logging)
-├── model/                       # Artefacto MLflow v1.0.0 (pipeline + Regresión Logística)
-├── notebooks/
-│   └── Colab_Final.ipynb        # EDA, preprocesamiento, modelado, equidad, monitoreo e interpretabilidad
-│   └── Despliegue.ipynb         # Despliegue del modelo
-├── data/
-│   └── lote_produccion_nova.csv # Lote de prueba de producción (n = 147, opcional)
-├── requirements.txt             # Dependencias de la aplicación web en producción
-└── README.md
+├── README.md                           # Guía de descarga de datos, reproducción y ejecución local
+├── requirements.txt                    # Versiones exactas de librerías validadas para producción
+├── app.py                              # Aplicación web en Streamlit (1 caso, lote CSV y bitácora)
+├── app_config.json                     # Parámetros operativos desacoplados (umbral = 0,50, versión)
+├── model/                              # Artefacto empaquetado en MLflow (v1.0.0, mlflow.pyfunc)
+│   ├── MLmodel                         # Metadatos y firma del modelo serializado
+│   ├── python_model.pkl                # Pipeline completo (preprocess_nova + RL balanceada)
+│   └── conda.yaml / requirements.txt   # Entorno interno registrado por MLflow
+├── notebooks/                          # Entorno experimental separado del entorno productivo
+│   ├── Colab_Final.ipynb               # EDA, modelado, errores, equidad, monitoreo e interpretabilidad
+│   └── Despliegue.ipynb                # Empaquetado aislado del artefacto v1.0.0 en MLflow
+└── [Artefactos externos / generados en ejecución]
+    ├── WA_Fn-UseC_-HR-Employee-Attrition.csv   # Dataset original (se descarga desde Kaggle)
+    ├── plantilla_nova.csv                      # Plantilla CSV descargable desde la app (modo lote)
+    └── bitacora_predicciones.csv               # Registro persistente de inferencias y latencia
 ```
 
 ---
