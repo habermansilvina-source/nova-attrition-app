@@ -44,10 +44,18 @@ Antes del análisis exploratorio se separa un 10% estratificado (`n = 147`) como
 
 ## Cómo ejecutar cada parte
 
-### 1. Entrenamiento, evaluación, monitoreo e interpretabilidad (Notebook)
+### Entrenamiento, evaluación, monitoreo e interpretabilidad (Notebook)
+
 1. Abrir `notebooks/Colab_Final.ipynb` en Google Colab (o Jupyter local).
-2. Ejecutar las celdas en orden: las primeras celdas instalan dependencias y descargan el dataset desde Kaggle automáticamente.
-3. El notebook recorre: EDA y validaciones lógicas → `Pipeline` reproducible → `GridSearchCV` (Regresión Logística) y `BayesSearchCV` (LightGBM) → Análisis de errores (`Responsible AI`), beneficio económico y equidad (`Fairlearn`) → Monitoreo en producción (IC 95%, PSI, CSI, Wasserstein y Clasificador de Dominio) → Interpretabilidad global (importancia por permutación) y local (3 casos individuales).
+2. Tener en cuenta que las primeras celdas instalan automáticamente las dependencias y descargan el dataset desde Kaggle.
+3. Para correr el notebook y visualizar todas las salidas (incluyendo el análisis de errores), seguir este procedimiento:
+   1. Ejecutar los bloques de código desde el **1 hasta el 3.4**.
+   2. Volver a ejecutar los bloques de código desde el **1 hasta el 3.1**.
+   3. Ejecutar los bloques desde el **5 en adelante**.
+
+> **Nota:** El Colaboratory de despliegue se encuentra por separado en `notebooks/Despliegue.ipynb`.
+
+**Recorrido del notebook:** EDA y validaciones lógicas → Pipeline reproducible → `GridSearchCV` (Regresión Logística) y `BayesSearchCV` (LightGBM) → Análisis de errores (Responsible AI), beneficio económico y equidad (`Fairlearn`) → Monitoreo en producción (IC 95%, PSI, CSI, Wasserstein y Clasificador de Dominio) → Interpretabilidad global (importancia por permutación) y local (3 casos individuales).
 
 ### 2. Aplicación web en forma local (Streamlit)
 Requiere Python 3.11+ (entorno de producción validado con Python 3.13 y `scikit-learn==1.6.1`).
